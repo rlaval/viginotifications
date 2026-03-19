@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Alerte vigilances météo</title>
+
+<style>
+#alertPopup {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 99999;
+  display: none;
+  animation: slideIn 0.5s ease;
+}
+
+.popup-content {
+  background: linear-gradient(135deg,#003366,#1976d2);
+  color: white;
+  padding: 18px;
+  border-radius: 15px;
+  width: 300px;
+  max-height: 400px;
+  overflow-y: auto;
+  box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+  font-family: Arial, sans-serif;
+}
+
+.popup-content h3 {
+  margin-top: 0;
+  font-size: 18px;
+}
+
+.popup-content button {
+  margin-top: 10px;
+  padding: 6px;
+  border: none;
+  border-radius: 8px;
+  background: #edc11f;
+  color: white;
+  cursor: pointer;
+  font-weight: bold;
+  width: 100%;
+}
+
+@keyframes slideIn {
+  from { transform: translateY(50px); opacity:0; }
+  to { transform: translateY(0); opacity:1; }
+}
+</style>
+</head>
+<body>
+
+<div id="alertPopup">
+  <div class="popup-content">
+    <h3>⚠️ Avertissement météo</h3>
+    <div id="alertText"></div>
+    <button onclick="closePopup()">Fermer</button>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+<script>
+/* CONFIG FIREBASE */
+const firebaseConfig = {
+  apiKey: "AIzaSyA1YoH5zXDJDXtOjXtEYzLtwlbjnqMz-Sk",
+  authDomain: "vigilances-meteo.firebaseapp.com",
+  databaseURL: "https://vigilances-meteo-default-rtdb.firebaseio.com",
+  projectId: "vigilances-meteo",
+  storageBucket: "vigilances-meteo.firebasestorage.app",
+  messagingSenderId: "907145535293",
+  appId: "1:907145535293:web:76334708baf88e7d0c2f54"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+const phenoms = ["Orages","Grêle","Inondations","Neige","Vent"];
+
+const niveauLabels = {
+  2: {text:"Vigilance jaune", color:"#ffeb3b"},
+  3: {text:"Vigilance orange", color:"#ff9800"},
+  4: {text:"Vigilance rouge", color:"#f44336"},
+  5: {text:"Vigilance violette", color:"#8B00FF"}
+};
+
+let globalData = {};
+
+/* ECOUTE FIREBASE EN TEMPS RÉEL */
+phenoms.forEach(p => {
+  db.ref("arrondissements/" + p).on("value", snap => {
+    globalData[p] = snap.val() || {};
+    checkAlerts();
+  });
+});
+
+function checkAlerts(){
+  let messages = [];
+
+  phenoms.forEach(p => {
+    const data = globalData[p] || {};
+    let niveaux = {2:[],3:[],4:[],5:[]};
+
+    Object.entries(data).forEach(([arr, lvl])=>{
+      if(lvl >= 2){
+        niveaux[lvl].push(arr);
+      }
+    });
+
+    let bloc = "";
+    for(let niv in niveaux){
+      if(niveaux[niv].length > 0){
+        const style = niveauLabels[niv];
+        bloc += `
+          <div style="margin-top:6px">
+            <span style="
+              background:${style.color};
+              color:#000;
+              padding:2px 6px;
+              border-radius:6px;
+              font-size:12px;
+              font-weight:bold;">
+              ${style.text}
+            </span>
+            <div style="font-size:13px; margin-top:4px;">
+              ${niveaux[niv].map(a => 
+                `<span style="color:${style.color}; font-weight:bold">●</span> ${a}`
+              ).join("<br>")}
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    if(bloc !== ""){
+      messages.push(`
+        <div style="margin-bottom:14px">
+          <b style="font-size:15px">${p.toUpperCase()}</b><br>
+          <span style="font-size:13px; opacity:0.9">Arrondissements concernés :</span>
+          ${bloc}
+        </div>
+      `);
+    }
+  });
+
+  const popup = document.getElementById("alertPopup");
+  const alertText = document.getElementById("alertText");
+
+  if(messages.length > 0){
+    alertText.innerHTML = messages.join("");
+    popup.style.display = "block";
+  } else {
+    popup.style.display = "none";
+  }
+}
+
+function closePopup(){
+  document.getElementById("alertPopup").style.display = "none";
+}
+</script>
+
+</body>
+</html>
